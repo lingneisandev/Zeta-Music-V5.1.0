@@ -1,7 +1,6 @@
-import { SlashCommandBuilder, ChatInputCommandInteraction, StringSelectMenuBuilder, ActionRowBuilder } from 'discord.js';
+import { SlashCommandBuilder, ChatInputCommandInteraction, StringSelectMenuBuilder, ActionRowBuilder, GuildMember } from 'discord.js';
 import { CreoClient } from '../../bot';
 import { container, error, ephemeralCV2, cv2 } from '../../ui/containers';
-import { GuildMember } from 'discord.js';
 import emojis from '../../utils/emojis';
 import { getCustomIdPrefix } from '../premium/bnameplate';
 
@@ -23,15 +22,15 @@ export default {
   async handleAction(client: CreoClient, context: any) {
     const isInteraction = !!context.isCommand;
     const reply = (content: any) => isInteraction ? context.reply(content) : context.reply(content);
-    const member = isInteraction ? context.member as GuildMember : context.member;
+    const member = context.member as GuildMember;
     const voiceChannel = member?.voice.channel;
 
     if (!voiceChannel) {
       return reply(ephemeralCV2(error('You need to be in a voice channel to use filters!')) as any);
     }
 
-    const player = client.music.players.get(context.guildId!);
-    if (!player || !player.queue.current) {
+    const guildPlayer = client.guildPlayers.get(context.guildId!);
+    if (!guildPlayer || !guildPlayer.currentTrack) {
       return reply(ephemeralCV2(error('There is no music playing right now.')) as any);
     }
 
@@ -68,4 +67,3 @@ export default {
     await reply(cv2(c) as any);
   }
 };
-
