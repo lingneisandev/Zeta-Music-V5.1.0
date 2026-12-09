@@ -183,7 +183,7 @@ export class CreoClient extends Client {
         auth: process.env.LAVALINK_PASSWORD || process.env.LAVALINK_AUTH || 'https://seretia.link/discord',
         secure: process.env.LAVALINK_SECURE === 'true'
       },
-      ...Array.from({ length: 12 }, (_, idx) => {
+      ...Array.from({ length: 20 }, (_, idx) => {
         const i = idx + 1;
         return {
           name: process.env[`LAVALINK_BACKUP${i}_NAME`] || `ZetaNode-Backup${i}`,
