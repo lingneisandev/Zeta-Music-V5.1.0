@@ -15,8 +15,18 @@ export default {
 
     const guildPlayer = client.guildPlayers.get(guildId);
     if (guildPlayer) {
-      if (track) {
-        guildPlayer.queue.history.push(track);
+      const endedTrack = track || guildPlayer.queue.current;
+      if (endedTrack) {
+        const lastInHistory = guildPlayer.queue.history[guildPlayer.queue.history.length - 1];
+        const endedUri = endedTrack?.info?.uri || endedTrack?.uri;
+        const lastUri = lastInHistory?.info?.uri || lastInHistory?.uri;
+
+        if (!endedUri || endedUri !== lastUri) {
+          guildPlayer.queue.history.push(endedTrack);
+          if (guildPlayer.queue.history.length > 50) {
+            guildPlayer.queue.history.shift();
+          }
+        }
       }
       guildPlayer.queue.current = null;
       guildPlayer.updateActivity();
