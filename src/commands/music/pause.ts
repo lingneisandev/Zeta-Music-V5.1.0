@@ -9,11 +9,20 @@ export default {
   category: 'music',
   aliases: ['hold'],
   async execute(interaction: ChatInputCommandInteraction, client: CreoClient) {
-    const player = client.music.players.get(interaction.guildId!);
-    if (!player || !player.queue.current) return interaction.reply(ephemeralCV2(error('Nothing playing.')) as any);
+    const guildPlayer = client.guildPlayers.get(interaction.guildId!);
+    if (!guildPlayer || !guildPlayer.currentTrack) {
+      return interaction.reply(ephemeralCV2(error('Nothing playing.')) as any);
+    }
 
-    if (player.paused) return interaction.reply(ephemeralCV2(error('Player is already paused.')) as any);
-    player.pause(true);
+    const p = guildPlayer.player as any;
+    if (p.paused) return interaction.reply(ephemeralCV2(error('Player is already paused.')) as any);
+
+    if (guildPlayer.isRiffy) {
+      p.pause(true);
+    } else {
+      await p.setPaused(true);
+    }
+
     await interaction.reply(cv2(success('Paused the player.')) as any);
   }
 };
