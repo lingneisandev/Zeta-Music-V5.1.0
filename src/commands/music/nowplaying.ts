@@ -9,27 +9,31 @@ export default {
   aliases: ['np'],
   category: 'music',
   async execute(interaction: ChatInputCommandInteraction, client: CreoClient) {
-    const player = client.music.players.get(interaction.guildId!);
-    if (!player || !player.queue.current) {
+    const guildPlayer = client.guildPlayers.get(interaction.guildId!);
+    const current = guildPlayer?.currentTrack;
+    if (!guildPlayer || !current) {
       return interaction.reply(ephemeralCV2(container('Nothing playing.')) as any);
     }
 
-    const current = player.queue.current;
-    const pos = player.position;
-    const dur = current.length || 0;
+    const info = current.info || current;
+    const pos = guildPlayer.position;
+    const dur = info.length || current.length || 0;
 
     const barLength = 20;
-    const filled = Math.round((pos / dur) * barLength) || 0;
+    const filled = dur > 0 ? Math.min(barLength - 1, Math.max(0, Math.round((pos / dur) * barLength))) : 0;
     const bar = '▬'.repeat(filled) + '🔘' + '▬'.repeat(Math.max(0, barLength - filled - 1));
 
-        const formatTime = (ms: number) => {
-        const sec = Math.floor((ms / 1000) % 60).toString().padStart(2, '0');
-        const min = Math.floor((ms / (1000 * 60)) % 60).toString().padStart(2, '0');
-        const hr = Math.floor(ms / (1000 * 60 * 60));
-        return hr > 0 ? `${hr}:${min}:${sec}` : `${min}:${sec}`;
+    const formatTime = (ms: number) => {
+      const sec = Math.floor((ms / 1000) % 60).toString().padStart(2, '0');
+      const min = Math.floor((ms / (1000 * 60)) % 60).toString().padStart(2, '0');
+      const hr = Math.floor(ms / (1000 * 60 * 60));
+      return hr > 0 ? `${hr}:${min}:${sec}` : `${min}:${sec}`;
     };
 
-    const content = `[**${current.title}**](${current.uri})\n\n\`${formatTime(pos)}\` ${bar} \`${formatTime(dur)}\``;
+    const title = info.title || current.title || 'Unknown Title';
+    const uri = info.uri || current.uri || 'https://youtube.com';
+
+    const content = `[**${title}**](${uri})\n\n\`${formatTime(pos)}\` ${bar} \`${formatTime(dur)}\``;
     await interaction.reply(cv2(container(content, { title: 'Now Playing' })) as any);
   }
 };
