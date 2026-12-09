@@ -2,7 +2,6 @@ import { SlashCommandBuilder, ChatInputCommandInteraction, GuildMember } from 'd
 import { CreoClient } from '../../bot';
 import { cv2, ephemeralCV2, error, success } from '../../ui/containers';
 import { GuildPlayer } from '../../managers/PlayerManager';
-import emojis from '../../utils/emojis';
 
 export default {
   data: new SlashCommandBuilder()
@@ -18,33 +17,69 @@ export default {
       return interaction.reply(ephemeralCV2(error('You need to be in a voice channel!')) as any);
     }
 
-    let player = client.music.players.get(interaction.guildId!);
-    if (!player) {
-      player = await client.music.createPlayer({
-        guildId: interaction.guildId!,
-        textId: interaction.channelId,
-        voiceId: voiceChannel.id,
-        volume: 100,
-      });
-    } else {
-      if (player.voiceId === voiceChannel.id) {
-        return interaction.reply(ephemeralCV2(error('I am already in your voice channel.')) as any);
+    const guildId = interaction.guildId!;
+    let guildPlayer = client.guildPlayers.get(guildId);
+
+    if (client.isLowMemoryMode && client.riffy) {
+      let player = client.riffy.players.get(guildId);
+      if (!player) {
+        player = client.riffy.createConnection({
+          guildId,
+          voiceChannel: voiceChannel.id,
+          textChannel: interaction.channelId,
+          deaf: true,
+        });
+      } else {
+        if (player.voiceChannel === voiceChannel.id) {
+          return interaction.reply(ephemeralCV2(error('I am already in your voice channel.')) as any);
+        }
+        if (guildPlayer?.currentTrack) {
+          return interaction.reply(ephemeralCV2(error('I am already playing music in another voice channel.')) as any);
+        }
+        player.setVoiceChannel(voiceChannel.id);
       }
 
-      if (player.queue.current) {
-        return interaction.reply(ephemeralCV2(error('I am already playing music in another voice channel.')) as any);
+      if (!guildPlayer) {
+        guildPlayer = new GuildPlayer(player, guildId, true);
+        client.guildPlayers.set(guildId, guildPlayer);
+      }
+      guildPlayer.player = player;
+      guildPlayer.textChannelId = interaction.channelId;
+    } else if (client.shoukaku) {
+      const existingConn = client.shoukaku.connections.get(guildId);
+      let player = client.shoukaku.players.get(guildId);
+
+      if (!player || !existingConn) {
+        player = await client.shoukaku.joinVoiceChannel({
+          guildId,
+          channelId: voiceChannel.id,
+          shardId: interaction.guild?.shardId ?? 0,
+          deaf: true,
+        });
+      } else {
+        if (existingConn.channelId === voiceChannel.id) {
+          return interaction.reply(ephemeralCV2(error('I am already in your voice channel.')) as any);
+        }
+        if (guildPlayer?.currentTrack) {
+          return interaction.reply(ephemeralCV2(error('I am already playing music in another voice channel.')) as any);
+        }
+        await client.shoukaku.leaveVoiceChannel(guildId);
+        player = await client.shoukaku.joinVoiceChannel({
+          guildId,
+          channelId: voiceChannel.id,
+          shardId: interaction.guild?.shardId ?? 0,
+          deaf: true,
+        });
       }
 
-      player.setVoiceChannel(voiceChannel.id);
+      if (!guildPlayer) {
+        guildPlayer = new GuildPlayer(player, guildId, false);
+        client.guildPlayers.set(guildId, guildPlayer);
+      }
+      guildPlayer.player = player;
+      guildPlayer.textChannelId = interaction.channelId;
     }
 
-    let guildPlayer = client.guildPlayers.get(interaction.guildId!);
-    if (!guildPlayer) {
-      guildPlayer = new GuildPlayer(player);
-      client.guildPlayers.set(interaction.guildId!, guildPlayer);
-    }
-
-
-        await interaction.reply(cv2(success(`Joined **${voiceChannel.name}**.`)) as any);
+    await interaction.reply(cv2(success(`Joined **${voiceChannel.name}**.`)) as any);
   }
 };
