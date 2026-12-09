@@ -1,34 +1,46 @@
 import { setVoiceChannelStatus } from '../../utils/voiceStatus';
-import { KazagumoPlayer, KazagumoTrack } from 'kazagumo';
 import { CreoClient } from '../../bot';
 import { GuildPlayer } from '../../managers/PlayerManager';
-import { buildPlayerUI } from '../../ui/playerEmbed';
-import { MessageFlags, TextChannel } from 'discord.js';
-import { cv2 } from '../../ui/containers';
 import { updateBotPresence } from '../../utils/presence';
-import emojis from '../../utils/emojis';
 
 export default {
-  name: 'playerStart',
+  name: 'trackStart',
   emitter: 'music',
   execute: async (...args: any[]) => {
     const client: CreoClient = args.pop();
-    const player: KazagumoPlayer = args[0];
-    const track: KazagumoTrack = args[1];
-    let guildPlayer = client.guildPlayers.get(player.guildId);
+    const player: any = args[0];
+    const track: any = args[1];
+
+    const guildId: string = player?.guildId || player?.guild;
+    if (!guildId) return;
+
+    let guildPlayer = client.guildPlayers.get(guildId);
     if (!guildPlayer) {
-      guildPlayer = new GuildPlayer(player);
-      client.guildPlayers.set(player.guildId, guildPlayer);
+      guildPlayer = new GuildPlayer(player, guildId, client.isLowMemoryMode);
+      client.guildPlayers.set(guildId, guildPlayer);
     }
 
+    // Sync current track on QueueManager so both Riffy & Shoukaku have consistent state
+    if (track) {
+      guildPlayer.queue.current = track;
+    }
+
+    guildPlayer.isStopped = false;
     guildPlayer.updateActivity();
     updateBotPresence(client);
 
     await guildPlayer.resendPanel(client);
-    if (player.voiceId) {
-      const statusText = `<a:cdplayer:1540325442287050773> Listening to: ${track.title}`;
-      await setVoiceChannelStatus(client, player.voiceId, statusText);
+
+    const voiceChannelId: string | undefined =
+      player?.voiceChannel ||
+      player?.voiceId ||
+      client.shoukaku?.connections.get(guildId)?.channelId;
+
+    const trackTitle: string = track?.info?.title || track?.title || 'Unknown Track';
+
+    if (voiceChannelId) {
+      const statusText = `<a:cdplayer:1540325442287050773> Listening to: ${trackTitle}`;
+      await setVoiceChannelStatus(client, voiceChannelId, statusText);
     }
   }
 };
-
