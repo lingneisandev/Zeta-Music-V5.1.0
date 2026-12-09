@@ -1,22 +1,49 @@
-import { KazagumoTrack } from 'kazagumo';
 import { LoopMode } from '../types';
 
-/** NOTE: QueueManager is currently unused legacy code. Kazagumo's internal player.queue is the source of truth. */
+export interface ZetaTrackInfo {
+  identifier?: string;
+  isSeekable?: boolean;
+  author?: string;
+  length?: number;
+  isStream?: boolean;
+  position?: number;
+  title?: string;
+  uri?: string;
+  artworkUrl?: string | null;
+  sourceName?: string;
+  isrc?: string | null;
+}
+
+export interface ZetaTrack {
+  encoded?: string;
+  track?: string;
+  info: ZetaTrackInfo;
+  requester?: any;
+  pluginInfo?: any;
+}
+
 export class QueueManager {
-  public tracks: KazagumoTrack[] = [];
-  public history: KazagumoTrack[] = [];
+  public tracks: ZetaTrack[] = [];
+  public history: ZetaTrack[] = [];
   public loop: LoopMode = LoopMode.NONE;
-  public current: KazagumoTrack | null = null;
+  public current: ZetaTrack | null = null;
 
   public get size(): number {
     return this.tracks.length;
   }
 
-  public get totalDuration(): number {
-    return this.tracks.reduce((acc, track) => acc + (track.length || 0), 0);
+  public get length(): number {
+    return this.tracks.length;
   }
 
-  public add(track: KazagumoTrack | KazagumoTrack[], position?: number): void {
+  public get totalDuration(): number {
+    return this.tracks.reduce(
+      (acc, track) => acc + (track?.info?.length || (track as any)?.length || 0),
+      0
+    );
+  }
+
+  public add(track: ZetaTrack | ZetaTrack[], position?: number): void {
     const toAdd = Array.isArray(track) ? track : [track];
     if (position !== undefined && position >= 0 && position <= this.tracks.length) {
       this.tracks.splice(position, 0, ...toAdd);
@@ -25,7 +52,11 @@ export class QueueManager {
     }
   }
 
-  public remove(position: number): KazagumoTrack | null {
+  public shift(): ZetaTrack | undefined {
+    return this.tracks.shift();
+  }
+
+  public remove(position: number): ZetaTrack | null {
     if (position < 0 || position >= this.tracks.length) return null;
     return this.tracks.splice(position, 1)[0];
   }
@@ -48,12 +79,12 @@ export class QueueManager {
     this.tracks = [];
   }
 
-  public skipto(position: number): KazagumoTrack[] {
+  public skipto(position: number): ZetaTrack[] {
     if (position < 0 || position >= this.tracks.length) return [];
     return this.tracks.splice(0, position);
   }
 
-  public previous(): KazagumoTrack | null {
+  public previous(): ZetaTrack | null {
     if (this.history.length === 0) return null;
     return this.history.pop() || null;
   }
