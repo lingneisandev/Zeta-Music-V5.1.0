@@ -9,10 +9,15 @@ export default {
   category: 'music',
   aliases: ['mix', 'sh'],
   async execute(interaction: ChatInputCommandInteraction, client: CreoClient) {
-    const player = client.music.players.get(interaction.guildId!);
-    if (!player) return interaction.reply(ephemeralCV2(error('Nothing playing.')) as any);
+    const guildPlayer = client.guildPlayers.get(interaction.guildId!);
+    if (!guildPlayer) return interaction.reply(ephemeralCV2(error('Nothing playing.')) as any);
 
-    player.queue.shuffle();
+    if (guildPlayer.isRiffy) {
+      (guildPlayer.player as any).queue.shuffle();
+    } else {
+      guildPlayer.queue.shuffle();
+    }
+
     await interaction.reply(cv2(success('Queue shuffled.')) as any);
   }
 };
