@@ -1,12 +1,11 @@
-import { Client, Collection, GatewayIntentBits, Options } from 'discord.js';
-import { Kazagumo } from 'kazagumo';
-import { Connectors } from 'shoukaku';
+import { Client, Collection, GatewayIntentBits, GatewayDispatchEvents, Options } from 'discord.js';
+import { Riffy } from 'riffy';
+import { Shoukaku, Connectors, NodeOption } from 'shoukaku';
 import { PrismaClient } from '@prisma/client';
 import NodeCache from 'node-cache';
 import chalk from 'chalk';
 import gradient from 'gradient-string';
 import 'dotenv/config';
-import KazagumoSpotify from 'kazagumo-spotify';
 import { Logger } from './utils/logger';
 import { Command } from './types/command';
 import { CommandHandler } from './handlers/CommandHandler';
@@ -15,12 +14,27 @@ import { ComponentHandler } from './handlers/ComponentHandler';
 import { MusicHandler } from './handlers/MusicHandler';
 import { GuildPlayer } from './managers/PlayerManager';
 
+export interface ParsedNodeConfig {
+  name: string;
+  host: string;
+  port: number;
+  url: string;
+  password: string;
+  secure: boolean;
+}
+
 export class CreoClient extends Client {
   public commands: Collection<string, Command> = new Collection();
   public aliases: Collection<string, string> = new Collection();
   public db: PrismaClient = new PrismaClient({});
   public cache: NodeCache = new NodeCache({ stdTTL: 60, checkperiod: 120, maxKeys: 1000 });
-  public music!: Kazagumo;
+
+  // Dual Engine Properties
+  public readonly isLowMemoryMode: boolean = process.env.LOW_MEMORY_MODE !== 'false';
+  public riffy?: Riffy;
+  public shoukaku?: Shoukaku;
+  public music!: Riffy | Shoukaku;
+
   public guildPlayers: Collection<string, GuildPlayer> = new Collection();
 
   public commandHandler = new CommandHandler(this);
@@ -86,6 +100,7 @@ export class CreoClient extends Client {
       console.log(`      ${themeGradient('» SYSTEM STATUS «')}`);
       console.log(`      ${chalk.gray('•')} ${chalk.whiteBright('Node.js:')} ${chalk.cyan(process.version)}`);
       console.log(`      ${chalk.gray('•')} ${chalk.whiteBright('Platform:')} ${chalk.cyan(process.platform)}`);
+      console.log(`      ${chalk.gray('•')} ${chalk.whiteBright('Audio Engine:')} ${chalk.cyan(this.isLowMemoryMode ? 'Riffy (Low Memory Mode)' : 'Shoukaku (Backup Wrapper)')}`);
       console.log(`      ${chalk.gray('•')} ${chalk.whiteBright('Memory:')} ${chalk.cyan((process.memoryUsage().heapUsed / 1024 / 1024).toFixed(2) + ' MB')}`);
       console.log(chalk.gray('      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'));
     }
@@ -124,7 +139,9 @@ export class CreoClient extends Client {
 
     await animate('Booting Music Engine...', async () => {
       this.initMusic();
-      return 'Lavalink Clusters Active';
+      return this.isLowMemoryMode
+        ? 'Riffy Engine Active (Low Memory Mode)'
+        : 'Shoukaku Engine Active (Backup Mode)';
     });
 
     await animate('Binding Event Listeners...', async () => {
@@ -175,69 +192,250 @@ export class CreoClient extends Client {
     }
   }
 
-  private initMusic() {
-    const Nodes = [
+  private parseNodes(): ParsedNodeConfig[] {
+    const rawNodes = [
       {
         name: process.env.LAVALINK_NAME || 'ZetaNode',
-        url: process.env.LAVALINK_HOST || process.env.LAVALINK_URL || 'lavalinkv4.serenetia.com:443',
-        auth: process.env.LAVALINK_PASSWORD || process.env.LAVALINK_AUTH || 'https://seretia.link/discord',
-        secure: process.env.LAVALINK_SECURE === 'true'
+        url: process.env.LAVALINK_HOST || process.env.LAVALINK_URL || '',
+        password: process.env.LAVALINK_PASSWORD || process.env.LAVALINK_AUTH || 'youshallnotpass',
+        secure: process.env.LAVALINK_SECURE === 'true',
       },
       ...Array.from({ length: 20 }, (_, idx) => {
         const i = idx + 1;
         return {
           name: process.env[`LAVALINK_BACKUP${i}_NAME`] || `ZetaNode-Backup${i}`,
           url: process.env[`LAVALINK_BACKUP${i}_URL`] || '',
-          auth: process.env[`LAVALINK_BACKUP${i}_AUTH`] || 'youshallnotpass',
-          secure: process.env[`LAVALINK_BACKUP${i}_SECURE`] === 'true'
+          password: process.env[`LAVALINK_BACKUP${i}_AUTH`] || 'youshallnotpass',
+          secure: process.env[`LAVALINK_BACKUP${i}_SECURE`] === 'true',
         };
-      })
+      }),
     ].filter((node) => node.url.trim() !== '');
 
-    const plugins = [];
-    if (process.env.SPOTIFY_CLIENT_ID && process.env.SPOTIFY_CLIENT_SECRET) {
-      plugins.push(
-        new KazagumoSpotify({
-          clientId: process.env.SPOTIFY_CLIENT_ID,
-          clientSecret: process.env.SPOTIFY_CLIENT_SECRET,
-          playlistPageLimit: 2,
-          albumPageLimit: 2,
-          searchLimit: 10,
-        })
+    return rawNodes.map((node) => {
+      const cleanUrl = node.url.replace(/^https?:\/\//, '').trim();
+      const [host, portStr] = cleanUrl.split(':');
+      const port = portStr ? parseInt(portStr, 10) : node.secure ? 443 : 2333;
+      return {
+        name: node.name,
+        host,
+        port,
+        url: `${host}:${port}`,
+        password: node.password,
+        secure: node.secure,
+      };
+    });
+  }
+
+  private initMusic() {
+    const parsedNodes = this.parseNodes();
+
+    if (this.isLowMemoryMode) {
+      // ==========================================
+      // PRIMARY ENGINE: RIFFY (Low Memory Mode)
+      // ==========================================
+      const riffyNodes = parsedNodes.map((n) => ({
+        name: n.name,
+        host: n.host,
+        port: n.port,
+        password: n.password,
+        secure: n.secure,
+      }));
+
+      this.riffy = new Riffy(this, riffyNodes, {
+        send: (payload) => {
+          const guild = this.guilds.cache.get(payload.d.guild_id);
+          if (guild) guild.shard.send(payload);
+        },
+        defaultSearchPlatform: 'ytsearch',
+        restVersion: 'v4',
+        reconnectTries: 10,
+        reconnectTimeout: 5000,
+      });
+
+      this.music = this.riffy;
+
+      // Forward raw Discord voice packets strictly to Riffy
+      this.on('raw', (d) => {
+        if (![GatewayDispatchEvents.VoiceStateUpdate, GatewayDispatchEvents.VoiceServerUpdate].includes(d.t)) return;
+        this.riffy?.updateVoiceState(d);
+      });
+
+      // Riffy Auto-Failover when active node disconnects or errors
+      this.riffy.on('nodeDisconnect', (node, reason) => {
+        console.warn(chalk.yellow(`[Riffy Node Disconnect] ${node.name}: ${JSON.stringify(reason)}`));
+        this.handleRiffyFailover(node.name);
+      });
+
+      this.riffy.on('nodeError', (node, error) => {
+        console.error(chalk.red(`[Riffy Node Error] ${node.name}:`), error.message);
+        this.handleRiffyFailover(node.name);
+      });
+    } else {
+      // ==========================================
+      // BACKUP ENGINE: SHOUKAKU (Manual Fallback)
+      // ==========================================
+      const shoukakuNodes: NodeOption[] = parsedNodes.map((n) => ({
+        name: n.name,
+        url: n.url,
+        auth: n.password,
+        secure: n.secure,
+      }));
+
+      this.shoukaku = new Shoukaku(
+        new Connectors.DiscordJS(this),
+        shoukakuNodes,
+        {
+          moveOnDisconnect: true,
+          resume: true,
+          resumeTimeout: 30,
+          reconnectTries: 10,
+          reconnectInterval: 5000,
+          restTimeout: 8000,
+          nodeResolver: (nodes) => {
+            const connected = [...nodes.values()].filter((n) => n.state === 1);
+            if (connected.length === 0) return undefined;
+            return connected.sort((a, b) => {
+              const loadA = (a.stats?.playingPlayers ?? 0) + (a.stats?.cpu?.lavalinkLoad ?? 0) * 10;
+              const loadB = (b.stats?.playingPlayers ?? 0) + (b.stats?.cpu?.lavalinkLoad ?? 0) * 10;
+              return loadA - loadB;
+            })[0];
+          },
+        }
       );
+
+      this.music = this.shoukaku;
+
+      // Shoukaku Auto-Failover & Node Monitoring
+      this.shoukaku.on('disconnect', (name, count) => {
+        console.warn(chalk.yellow(`[Shoukaku Node Disconnect] ${name} (Reconnects left: ${count})`));
+        this.handleShoukakuFailover(name);
+      });
+
+      this.shoukaku.on('error', (name, error) => {
+        console.error(chalk.red(`[Shoukaku Node Error] ${name}:`), error.message);
+        this.handleShoukakuFailover(name);
+      });
     }
 
-    this.music = new Kazagumo(
-      {
-        defaultSearchEngine: 'youtube',
-        plugins,
-        send: (guildId, payload) => {
-          const guild = this.guilds.cache.get(guildId);
-          if (guild) guild.shard.send(payload);
-        }
-      },
-      new Connectors.DiscordJS(this),
-      Nodes,
-      {
-        moveOnDisconnect: true,
-        resumable: true,
-        resumableTimeout: 30,
-        reconnectTries: 5,
-        reconnectInterval: 5000,
-        restTimeout: 8000,
-        nodeResolver: (nodes) => {
-          const connected = [...nodes.values()].filter((n) => n.state === 1);
-          if (connected.length === 0) return undefined;
-          return connected.sort((a, b) => {
-            const loadA = (a.stats?.playingPlayers ?? 0) + (a.stats?.cpu?.lavalinkLoad ?? 0) * 10;
-            const loadB = (b.stats?.playingPlayers ?? 0) + (b.stats?.cpu?.lavalinkLoad ?? 0) * 10;
-            return loadA - loadB;
-          })[0];
-        }
-      }
-    );
-
     this.musicHandler.load();
+  }
+
+  /**
+   * Auto-migrates active Riffy players to the healthiest available node
+   */
+  public async handleRiffyFailover(failedNodeName: string) {
+    if (!this.riffy) return;
+
+    const healthyNodes = [...this.riffy.nodes.values()].filter(
+      (n) => n.connected && n.name !== failedNodeName
+    );
+    if (healthyNodes.length === 0) return;
+
+    // Pick least-loaded healthy node
+    const targetNode = healthyNodes.sort((a, b) => {
+      const loadA = (a.stats?.playingPlayers ?? 0) + (a.stats?.cpu?.lavalinkLoad ?? 0) * 10;
+      const loadB = (b.stats?.playingPlayers ?? 0) + (b.stats?.cpu?.lavalinkLoad ?? 0) * 10;
+      return loadA - loadB;
+    })[0];
+
+    for (const [guildId, player] of this.riffy.players) {
+      if (player.node?.name !== failedNodeName) continue;
+
+      try {
+        const currentTrack = player.current;
+        const currentPosition = player.position || 0;
+        const wasPaused = player.paused;
+        const savedQueue = [...player.queue];
+        const voiceChannel = player.voiceChannel;
+        const textChannel = player.textChannel;
+
+        if (!voiceChannel) continue;
+
+        player.destroy();
+
+        const newPlayer = this.riffy.createConnection({
+          guildId,
+          voiceChannel,
+          textChannel,
+          deaf: true,
+        });
+
+        // Force assign healthiest node if Riffy's default picker didn't
+        if (targetNode && newPlayer.node?.name !== targetNode.name) {
+          newPlayer.moveNode(targetNode.name);
+        }
+
+        if (currentTrack) {
+          newPlayer.queue.add(currentTrack);
+          for (const track of savedQueue) {
+            newPlayer.queue.add(track);
+          }
+          await newPlayer.play();
+          if (currentPosition > 2000) {
+            await newPlayer.seek(currentPosition);
+          }
+          if (wasPaused) {
+            newPlayer.pause(true);
+          }
+        }
+        console.log(chalk.cyan(`[Riffy Failover] Guild ${guildId} moved from ${failedNodeName} -> ${targetNode.name}`));
+      } catch (err) {
+        console.error(`[Riffy Failover Failed] Guild ${guildId}:`, err);
+      }
+    }
+  }
+
+  /**
+   * Auto-migrates active Shoukaku players if moveOnDisconnect did not recover them
+   */
+  public async handleShoukakuFailover(failedNodeName: string) {
+    if (!this.shoukaku) return;
+
+    const healthyNodes = [...this.shoukaku.nodes.values()].filter(
+      (n) => n.state === 1 && n.name !== failedNodeName
+    );
+    if (healthyNodes.length === 0) return;
+
+    const targetNode = healthyNodes.sort((a, b) => {
+      const loadA = (a.stats?.playingPlayers ?? 0) + (a.stats?.cpu?.lavalinkLoad ?? 0) * 10;
+      const loadB = (b.stats?.playingPlayers ?? 0) + (b.stats?.cpu?.lavalinkLoad ?? 0) * 10;
+      return loadA - loadB;
+    })[0];
+
+    for (const [guildId, player] of this.shoukaku.players) {
+      if (player.node.name !== failedNodeName) continue;
+
+      try {
+        const guildPlayer = this.guildPlayers.get(guildId);
+        const connection = this.shoukaku.connections.get(guildId);
+        if (!connection?.channelId) continue;
+
+        const currentEncoded = player.track;
+        const currentPosition = player.position || 0;
+        const wasPaused = player.paused;
+
+        await this.shoukaku.leaveVoiceChannel(guildId);
+        const newPlayer = await this.shoukaku.joinVoiceChannel({
+          guildId,
+          channelId: connection.channelId,
+          shardId: this.guilds.cache.get(guildId)?.shardId ?? 0,
+          deaf: true,
+        });
+
+        if (currentEncoded) {
+          await newPlayer.playTrack({
+            track: { encoded: currentEncoded },
+            options: { startTime: currentPosition > 2000 ? currentPosition : 0, pause: wasPaused },
+          });
+        }
+        if (guildPlayer) {
+          (guildPlayer as any).player = newPlayer;
+        }
+        console.log(chalk.cyan(`[Shoukaku Failover] Guild ${guildId} moved from ${failedNodeName} -> ${targetNode.name}`));
+      } catch (err) {
+        console.error(`[Shoukaku Failover Failed] Guild ${guildId}:`, err);
+      }
+    }
   }
 }
 
