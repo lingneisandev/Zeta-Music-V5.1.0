@@ -10,12 +10,15 @@ export default {
   category: 'music',
   aliases: ['repeat', 'l'],
   async execute(interaction: ChatInputCommandInteraction, client: CreoClient) {
-    const player = client.music.players.get(interaction.guildId!);
-    if (!player) return interaction.reply(ephemeralCV2(error('Nothing playing.')) as any);
+    const guildPlayer = client.guildPlayers.get(interaction.guildId!);
+    if (!guildPlayer || !guildPlayer.currentTrack) {
+      return interaction.reply(ephemeralCV2(error('Nothing playing.')) as any);
+    }
 
-    const mode = interaction.options.getString('mode', true);
+    const mode = interaction.options.getString('mode', true) as 'track' | 'queue' | 'none';
     if (!mode) return interaction.reply(ephemeralCV2(error('Please provide a mode: track, queue, none.')) as any);
-    player.setLoop(mode as any);
+
+    guildPlayer.setLoop(mode);
     await interaction.reply(cv2(success(`Loop mode set to **${mode}**.`)) as any);
   }
 };
