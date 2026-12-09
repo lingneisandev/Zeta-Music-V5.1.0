@@ -1,6 +1,6 @@
 import { SlashCommandBuilder, ChatInputCommandInteraction, StringSelectMenuBuilder, ActionRowBuilder } from 'discord.js';
 import { CreoClient } from '../../bot';
-import { cv2, container, success } from '../../ui/containers';
+import { cv2, container } from '../../ui/containers';
 import emojis from '../../utils/emojis';
 import { getCustomIdPrefix } from '../premium/bnameplate';
 
