@@ -1,6 +1,6 @@
 import { SlashCommandBuilder, ChatInputCommandInteraction } from 'discord.js';
 import { CreoClient } from '../../bot';
-import { container, error, cv2 } from '../../ui/containers';
+import { container, cv2 } from '../../ui/containers';
 
 export default {
   data: new SlashCommandBuilder()
@@ -26,18 +26,29 @@ export default {
       return context.reply(content);
     };
 
-    const player = client.music.players.get(context.guildId!);
-    if (!player || !player.queue.current) {
+    const guildId = context.guildId!;
+    const guildPlayer = client.guildPlayers.get(guildId);
+    if (!guildPlayer || !guildPlayer.currentTrack) {
       return reply(cv2(container('No track currently playing.', { title: 'Zeta Music', color: 'error' })) as any);
     }
 
+    const p = guildPlayer.player as any;
+    const botVoiceId: string | undefined =
+      p?.voiceChannel ||
+      p?.voiceId ||
+      client.shoukaku?.connections.get(guildId)?.channelId;
+
     const member = context.member || await context.guild.members.fetch(isInteraction ? context.user.id : context.author.id).catch(() => null);
-    if (!member || !member.voice.channel || member.voice.channel.id !== player.voiceId) {
+    if (!member || !member.voice.channel || (botVoiceId && member.voice.channel.id !== botVoiceId)) {
       return reply(cv2(container('You must be in the same voice channel as the bot.', { title: 'Zeta Music', color: 'error' })) as any);
     }
 
     try {
-      await player.seek(0);
+      if (guildPlayer.isRiffy) {
+        p.seek(0);
+      } else {
+        await p.seekTo(0);
+      }
       await reply(cv2(container('Replaying the current track.', { title: 'Zeta Music', color: 'default' })) as any);
     } catch (e: any) {
       await reply(cv2(container(`Failed to replay track: ${e.message}`, { title: 'Zeta Music', color: 'error' })) as any);
