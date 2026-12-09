@@ -32,20 +32,48 @@ export default {
     // Autoplay Logic (Dual Engine: Riffy & Shoukaku)
     if (guildPlayer && guildPlayer.autoplay && !guildPlayer.isStopped) {
       const history = guildPlayer.queue.history;
-      const previousTrack = history[history.length - 1];
+      const previousTrack = history[history.length - 1] || guildPlayer.currentTrack;
 
       if (previousTrack) {
-        const author = previousTrack?.info?.author || previousTrack?.author;
-        const title = previousTrack?.info?.title || previousTrack?.title;
-        const query = author && author !== 'Unknown' ? author : title;
+        const info = previousTrack?.info || previousTrack;
+        const identifier = info?.identifier;
+        const sourceName = (info?.sourceName || '').toLowerCase();
+        const author = info?.author && info.author !== 'Unknown' ? info.author : '';
+        const title = info?.title || '';
 
-        if (query) {
-          const previousUris = history.map((t: any) => t?.info?.uri || t?.uri).filter(Boolean);
+        // Prioritas 1: YouTube Mix Radio (menghasilkan 25+ lagu rekomendasi otomatis)
+        // Prioritas 2: Pencarian berdasarkan artis & judul lagu terakhir
+        const queries: string[] = [];
+        if (identifier && (sourceName.includes('youtube') || /^[a-zA-Z0-9_-]{11}$/.test(identifier))) {
+          queries.push(`https://www.youtube.com/watch?v=${identifier}&list=RD${identifier}`);
+        }
+        if (author && title) {
+          queries.push(`${author} - ${title}`);
+        } else if (author || title) {
+          queries.push(author || title);
+        }
+
+        const recentHistory = history.slice(-25);
+        const previousUris = new Set(
+          recentHistory.map((t: any) => t?.info?.uri || t?.uri).filter(Boolean)
+        );
+        const previousIds = new Set(
+          recentHistory.map((t: any) => t?.info?.identifier || t?.identifier).filter(Boolean)
+        );
+
+        let candidateTracks: any[] = [];
+
+        for (const q of queries) {
           let resolvedTracks: any[] = [];
 
           if (client.isLowMemoryMode && client.riffy) {
+            const isUrl = /^https?:\/\//i.test(q);
             const res = await client.riffy
-              .resolve({ query, requester: client.user })
+              .resolve(
+                isUrl
+                  ? { query: q, requester: client.user }
+                  : { query: q, source: 'ytmsearch', requester: client.user }
+              )
               .catch(() => null);
             resolvedTracks = res?.tracks || [];
           } else if (client.shoukaku) {
@@ -53,38 +81,49 @@ export default {
               player?.node ||
               [...client.shoukaku.nodes.values()].find((n) => n.state === 1);
             if (node) {
-              const res: any = await node.rest
-                .resolve(`ytmsearch:${query}`)
-                .catch(() => null);
-              if (res?.loadType === 'search') resolvedTracks = res.data || [];
+              const isUrl = /^https?:\/\//i.test(q);
+              const formatted = isUrl ? q : `ytmsearch:${q}`;
+              const res: any = await node.rest.resolve(formatted).catch(() => null);
+              if (res?.loadType === 'playlist') resolvedTracks = res.data?.tracks || [];
+              else if (res?.loadType === 'search') resolvedTracks = res.data || [];
               else if (res?.loadType === 'track') resolvedTracks = [res.data];
             }
           }
 
-          const newTracks = resolvedTracks.filter((t: any) => {
-            const uri = t?.info?.uri || t?.uri;
-            return uri && !previousUris.includes(uri);
+          const filtered = resolvedTracks.filter((t: any) => {
+            const tInfo = t?.info || t;
+            const uri = tInfo?.uri;
+            const id = tInfo?.identifier;
+            if (uri && previousUris.has(uri)) return false;
+            if (id && previousIds.has(id)) return false;
+            return Boolean(uri || id);
           });
 
-          if (newTracks.length > 0) {
-            const randomTrack =
-              newTracks[Math.floor(Math.random() * Math.min(newTracks.length, 5))];
-
-            if (client.isLowMemoryMode && client.riffy) {
-              player.queue.add(randomTrack);
-              if (!player.playing && !player.paused) {
-                await player.play();
-              }
-            } else if (client.shoukaku) {
-              randomTrack.requester = client.user;
-              guildPlayer.queue.current = randomTrack;
-              const encoded = randomTrack.encoded || randomTrack.track;
-              if (encoded) {
-                await player.playTrack({ track: { encoded } });
-              }
-            }
-            return;
+          if (filtered.length > 0) {
+            candidateTracks = filtered;
+            break;
           }
+        }
+
+        if (candidateTracks.length > 0) {
+          const poolSize = Math.min(candidateTracks.length, 10);
+          const nextAutoTrack = candidateTracks[Math.floor(Math.random() * poolSize)];
+
+          if (client.isLowMemoryMode && client.riffy) {
+            if (nextAutoTrack.info) nextAutoTrack.info.requester = client.user;
+            player.queue.add(nextAutoTrack);
+            if (!player.playing && !player.paused) {
+              await player.play();
+            }
+          } else if (client.shoukaku) {
+            nextAutoTrack.requester = client.user;
+            guildPlayer.queue.current = nextAutoTrack;
+            const encoded = nextAutoTrack.encoded || nextAutoTrack.track;
+            if (encoded) {
+              await player.playTrack({ track: { encoded } });
+            }
+          }
+          return;
         }
       }
     }
