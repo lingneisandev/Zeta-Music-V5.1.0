@@ -1,7 +1,6 @@
 import { readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import { CreoClient } from '../bot';
-import chalk from 'chalk';
 
 export class EventHandler {
   constructor(private client: CreoClient) {}
@@ -10,19 +9,41 @@ export class EventHandler {
     const eventsPath = join(__dirname, '../events');
     const files = this.loadDir(eventsPath);
 
-        let count = 0;
+    let count = 0;
     for (const file of files) {
       const event = require(file).default;
-      if (event && event.name && event.execute) {
-        const emitter = event.emitter === 'music' ? this.client.music : this.client;
-        if (event.once) {
-          (emitter as any).once(event.name, (...args: any[]) => event.execute(...args, this.client));
-        } else {
-          (emitter as any).on(event.name, (...args: any[]) => event.execute(...args, this.client));
+      if (!event || !event.name || !event.execute) continue;
+
+      if (event.emitter === 'music') {
+        // Riffy emits track events globally on the Riffy instance.
+        // In Shoukaku mode, per-player track events are bound directly upon player creation.
+        if (this.client.isLowMemoryMode && this.client.riffy) {
+          if (event.once) {
+            (this.client.riffy as any).once(event.name, (...args: any[]) =>
+              event.execute(...args, this.client)
+            );
+          } else {
+            (this.client.riffy as any).on(event.name, (...args: any[]) =>
+              event.execute(...args, this.client)
+            );
+          }
+          count++;
         }
-        count++;
+        continue;
       }
+
+      if (event.once) {
+        (this.client as any).once(event.name, (...args: any[]) =>
+          event.execute(...args, this.client)
+        );
+      } else {
+        (this.client as any).on(event.name, (...args: any[]) =>
+          event.execute(...args, this.client)
+        );
+      }
+      count++;
     }
+
     return `Loaded ${count} events.`;
   }
 
