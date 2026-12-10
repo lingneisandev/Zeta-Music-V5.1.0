@@ -3,6 +3,16 @@ import { CreoClient } from '../../bot';
 import { success, error, ephemeralCV2, cv2 } from '../../ui/containers';
 import { GuildPlayer } from '../../managers/PlayerManager';
 
+async function waitForRiffyConnection(player: any, timeoutMs = 3000): Promise<boolean> {
+  if (player?.connected) return true;
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    if (player?.connected) return true;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return Boolean(player?.connected);
+}
+
 export default {
   data: new SlashCommandBuilder()
     .setName('play')
@@ -40,6 +50,15 @@ export default {
     // ========================================================
     if (client.isLowMemoryMode && client.riffy) {
       let player = client.riffy.players.get(guildId);
+
+      // Recreate connection if player is stale/disconnected or in a different voice channel
+      if (player && (!player.connected || player.voiceChannel !== voiceChannel.id)) {
+        try {
+          player.destroy();
+        } catch {}
+        player = undefined;
+      }
+
       if (!player) {
         player = client.riffy.createConnection({
           guildId,
@@ -68,6 +87,13 @@ export default {
 
       if (!res || !res.tracks || res.tracks.length === 0) {
         return interaction.reply(ephemeralCV2(error('No results found.')) as any);
+      }
+
+      const connected = await waitForRiffyConnection(player);
+      if (!connected) {
+        return interaction.reply(
+          ephemeralCV2(error('Failed to establish voice connection. Please try again.')) as any
+        );
       }
 
       if (res.loadType === 'playlist') {
