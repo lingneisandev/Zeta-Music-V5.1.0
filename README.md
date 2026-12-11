@@ -2,7 +2,7 @@
 
 A Discord music bot I built because every "free" music bot out there either sounds terrible, dies every two weeks from a Discord API change, or locks basic loop/queue features behind a paywall. This one's mine, it's fast, and it doesn't do that.
 
-Built on Discord.js v14 + Kazagumo/Shoukaku (Lavalink) for playback, Prisma + SQLite for storage, and the new Components V2 UI so the player panel actually looks like something from 2024 and not a Discord.js tutorial from 2019.
+Built on Discord.js v14 + Riffy/Shoukaku (Lavalink) for playback (Switch system in .env now for wrapper switch), Prisma + SQLite for storage, and the new Components V2 UI so the player panel actually looks like something from 2024 and not a Discord.js tutorial from 2019.
 
 Maintained under **Ling Devs**.
 
