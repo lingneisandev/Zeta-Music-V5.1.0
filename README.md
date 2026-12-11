@@ -2,7 +2,7 @@
 
 A Discord music bot I built because every "free" music bot out there either sounds terrible, dies every two weeks from a Discord API change, or locks basic loop/queue features behind a paywall. This one's mine, it's fast, and it doesn't do that.
 
-Built on Discord.js v14 + Riffy/Shoukaku (Lavalink) for playback (Switch system in .env now for wrapper switch), Prisma + SQLite for storage, and the new Components V2 UI so the player panel actually looks like something from 2024 and not a Discord.js tutorial from 2019.
+Built on Discord.js v14 + Riffy/Shoukaku (Lavalink) for playback (Switch system in .env now for wrapper switch), Prisma + SQLite for storage, and the new Components V2 UI so the player panel actually looks like something from 2022 and not a Discord.js tutorial from 2019.
 
 Maintained under **Ling Devs**.
 
@@ -48,7 +48,7 @@ LAVALINK_URL=localhost:2333
 LAVALINK_AUTH=youshallnotpass
 LAVALINK_NAME=MainNode
 
-PREFIX=.
+PREFIX=/  ## Disable Prefix this discord Terms Of Service.
 OWNER_ID=your discord user id, comma separated if there's more than one owner
 ```
 
@@ -69,6 +69,10 @@ npm start        # plain ts-node, for production-ish usage
 ```
 
 The bot uses Discord's `ShardingManager`, so `src/index.ts` is the actual entry point that spawns shard processes, not `src/bot.ts` directly.
+
+Run on pterodactyl:
+actually system in a start.js to running system (Node.JS Egg only)
+or run system in a start-bn.js to running system (Bun Egg only Run)
 
 ## Commands
 
@@ -109,7 +113,7 @@ prisma/
   schema.prisma         all the DB models (guild config, playlists, premium, etc.)
 ```
 
-If you're adding a command, drop a file in the right `commands/<category>/` folder with a `data` (SlashCommandBuilder) and `execute` export, that's it, the command handler picks it up automatically on boot. Add `prefixExecute` too if you want it to also work as a text command.
+If you're adding a command, drop a file in the right `commands/<category>/` folder with a `data` (SlashCommandBuilder) and `execute` export, that's it, the command handler picks it up automatically on boot.
 
 
 ## License & credit
