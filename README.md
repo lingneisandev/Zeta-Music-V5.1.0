@@ -1,4 +1,4 @@
-# Zeta Music V5.0.1
+# Zeta Music V5.1.5
 
 A Discord music bot I built because every "free" music bot out there either sounds terrible, dies every two weeks from a Discord API change, or locks basic loop/queue features behind a paywall. This one's mine, it's fast, and it doesn't do that.
 
