@@ -26,7 +26,7 @@
     "gradient-string": "^3.0.0",
     "ms": "^2.1.3",
     "node-cache": "^5.1.2",
-    "riffy": "^1.1.7",
+    "riffy": "^1.0.12",
     "shoukaku": "^4.3.0",
     "undici": "^8.3.0"
   },
