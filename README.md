@@ -71,6 +71,7 @@ npm start        # plain ts-node, for production-ish usage
 The bot uses Discord's `ShardingManager`, so `src/index.ts` is the actual entry point that spawns shard processes, not `src/bot.ts` directly.
 
 Run on pterodactyl:
+
 actually system in a start.js to running system (Node.JS Egg only)
 or run system in a start-bn.js to running system (Bun Egg only Run)
 
