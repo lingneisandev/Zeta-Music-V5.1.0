@@ -1,6 +1,6 @@
 {
   "name": "zeta-music",
-  "version": "5.1.0",
+  "version": "5.1.5",
   "description": "zeta music dual-engine wrapper (Riffy & Shoukaku)",
   "main": "src/index.ts",
   "scripts": {
