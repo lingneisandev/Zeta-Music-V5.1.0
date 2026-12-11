@@ -22,7 +22,7 @@ Maintained under **Ling Devs**.
 
 You'll need:
 
-- Node.js 18+
+- Node.js 20+
 - A running Lavalink server (v4). Kazagumo talks to it, the bot doesn't play audio on its own
 - A Discord bot token and its client ID
 - SQLite is the default DB, no separate database server needed, but you can swap the Prisma datasource if you want Postgres/MySQL later
